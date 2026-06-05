@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CHRONOS // Machine temporelle — Classe 212</title>
+<style>
+  :root{
+    --bg:#05060c; --bg2:#0a0f1f; --ink:#dfeaff; --dim:#7d8bb0;
+    --cyan:#37e6d4; --cyan2:#1aa698; --gold:#ffd166; --red:#ff2e63; --violet:#9b6bff;
+    --ok:#52ffb8; --line:rgba(70,110,160,.25);
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;font-family:var(--sans);color:var(--ink);
+    background:radial-gradient(1200px 800px at 50% -10%,#0d1530 0%,var(--bg) 60%),var(--bg);
+    overflow:hidden;user-select:none;-webkit-user-select:none;
+  }
+  /* ---------- starfield / fond ---------- */
+  #stars{position:fixed;inset:0;z-index:0;opacity:.55}
+  .scan{position:fixed;inset:0;z-index:40;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);
+    mix-blend-mode:overlay;opacity:.5}
+  /* flash lumineux plein écran */
+  #flash{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:0;
+    transition:opacity .12s ease; background:#fff}
+  /* ---------- layout ---------- */
+  #app{position:relative;z-index:10;height:100vh;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:18px;padding:14px 26px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(10,16,35,.85),rgba(10,16,35,.2))}
+  .logo{font-family:var(--mono);font-weight:700;letter-spacing:3px;font-size:22px;color:var(--cyan);
+    text-shadow:0 0 18px rgba(55,230,212,.5)}
+  .logo b{color:var(--red);text-shadow:0 0 18px rgba(255,46,99,.6)}
+  .phasepill{font-family:var(--mono);font-size:13px;color:var(--dim);border:1px solid var(--line);
+    padding:6px 12px;border-radius:30px;letter-spacing:1px}
+  .phasepill b{color:var(--gold)}
+  .spacer{flex:1}
+  .clock{font-family:var(--mono);font-size:26px;color:var(--ink);letter-spacing:2px;min-width:120px;text-align:right}
+  .clock.warn{color:var(--red);animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:.35}}
+
+  main{flex:1;position:relative;overflow:hidden}
+  .stage{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:24px 40px;opacity:0;transform:scale(.98);transition:opacity .5s,transform .5s;pointer-events:none}
+  .stage.active{opacity:1;transform:scale(1);pointer-events:auto}
+
+  /* ---------- intro ---------- */
+  .big{font-family:var(--mono);font-weight:800;text-align:center;line-height:1.05}
+  .t-xxl{font-size:clamp(40px,7vw,104px)}
+  .t-xl{font-size:clamp(28px,4.4vw,64px)}
+  .glitch{position:relative;color:var(--ink)}
+  .glitch::before,.glitch::after{content:attr(data-t);position:absolute;left:0;top:0;width:100%}
+  .glitch::before{color:var(--red);transform:translate(2px,-2px);clip-path:inset(0 0 55% 0);mix-blend-mode:screen}
+  .glitch::after{color:var(--cyan);transform:translate(-2px,2px);clip-path:inset(55% 0 0 0);mix-blend-mode:screen}
+  .glitching::before{animation:gA .25s steps(2) infinite}
+  .glitching::after{animation:gB .25s steps(2) infinite}
+  @keyframes gA{50%{transform:translate(-3px,2px)}}
+  @keyframes gB{50%{transform:translate(3px,-2px)}}
+  .sub{color:var(--dim);font-size:clamp(15px,1.8vw,22px);margin-top:18px;text-align:center;max-width:900px;line-height:1.5}
+  .startbtn{margin-top:40px;font-family:var(--mono);font-size:22px;letter-spacing:3px;color:var(--bg);
+    background:var(--cyan);border:none;padding:18px 46px;border-radius:6px;cursor:pointer;font-weight:800;
+    box-shadow:0 0 40px rgba(55,230,212,.45);transition:transform .15s}
+  .startbtn:hover{transform:translateY(-2px) scale(1.02)}
+
+  /* ---------- carte ---------- */
+  .mapwrap{position:relative;width:min(1180px,94vw);aspect-ratio:1000/560;margin-top:6px}
+  svg.map{position:absolute;inset:0;width:100%;height:100%}
+  .portal{position:absolute;transform:translate(-50%,-50%);cursor:pointer;text-align:center;
+    transition:transform .2s}
+  .portal:hover{transform:translate(-50%,-50%) scale(1.06)}
+  .pnode{width:30px;height:30px;border-radius:50%;margin:0 auto;border:2px solid var(--dim);
+    background:rgba(20,30,55,.7);position:relative;transition:.3s}
+  .pnode::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:1px solid var(--dim);opacity:.4}
+  .plabel{font-family:var(--mono);font-size:12px;color:var(--dim);margin-top:7px;letter-spacing:.5px;white-space:nowrap}
+  .psub{font-size:10px;color:#5b6fb0}
+  .portal.locked .pnode{animation:flick 2.6s infinite}
+  @keyframes flick{0%,92%,100%{opacity:1}94%{opacity:.25}96%{opacity:.9}}
+  .portal.done .pnode{border-color:var(--ok);background:var(--ok);box-shadow:0 0 22px var(--ok)}
+  .portal.done .pnode::after{border-color:var(--ok);animation:pulse 2s infinite}
+  .portal.done .plabel{color:var(--ok)}
+  @keyframes pulse{0%{transform:scale(1);opacity:.5}100%{transform:scale(1.8);opacity:0}}
+  .portal.ready .pnode{border-color:var(--cyan);box-shadow:0 0 16px rgba(55,230,212,.6)}
+  .portal.ready .plabel{color:var(--cyan)}
+
+  .stageHead{font-family:var(--mono);font-size:clamp(20px,2.6vw,34px);color:var(--cyan);letter-spacing:2px;
+    text-align:center;text-shadow:0 0 18px rgba(55,230,212,.4)}
+  .stageNote{color:var(--dim);text-align:center;max-width:1000px;margin-top:8px;font-size:clamp(14px,1.6vw,19px);line-height:1.5}
+  .counter{font-family:var(--mono);color:var(--gold);font-size:18px;margin-top:10px;letter-spacing:1px}
+
+  /* groupes (fusion) cards */
+  .grid{display:grid;gap:18px;margin-top:24px;width:min(1100px,92vw)}
+  .g4{grid-template-columns:repeat(4,1fr)} .g2{grid-template-columns:repeat(2,1fr)}
+  .gcard{border:1px solid var(--line);border-radius:12px;padding:18px 16px;text-align:center;cursor:pointer;
+    background:linear-gradient(180deg,rgba(20,30,55,.55),rgba(12,18,35,.4));transition:.25s}
+  .gcard:hover{border-color:var(--cyan);transform:translateY(-3px)}
+  .gcard.done{border-color:var(--ok);background:linear-gradient(180deg,rgba(30,70,55,.4),rgba(12,28,22,.4));cursor:default}
+  .gcard h4{margin:0 0 6px;font-family:var(--mono);font-size:15px;letter-spacing:1px;color:var(--ink)}
+  .gcard .members{color:var(--dim);font-size:12.5px;line-height:1.5}
+  .gcard .lock{font-size:30px;margin-top:8px;color:var(--dim)}
+  .gcard.done .lock{color:var(--ok)}
+
+  /* incantation */
+  .incant{font-family:var(--mono);font-size:clamp(18px,2.4vw,30px);letter-spacing:3px;text-align:center;
+    margin-top:26px;line-height:1.8;max-width:1000px}
+  .incant .w{color:#2c3656;transition:.5s;padding:0 4px}
+  .incant .w.on{color:var(--gold);text-shadow:0 0 16px rgba(255,209,102,.5)}
+
+  /* ---------- modal ---------- */
+  #modal{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;
+    background:rgba(2,4,10,.78);backdrop-filter:blur(3px)}
+  .panel{width:min(520px,92vw);border:1px solid var(--cyan);border-radius:14px;padding:26px;
+    background:linear-gradient(180deg,#0c1530,#070b18);box-shadow:0 0 60px rgba(55,230,212,.25)}
+  .panel h3{margin:0 0 4px;font-family:var(--mono);color:var(--cyan);letter-spacing:1px;font-size:20px}
+  .panel .meta{color:var(--dim);font-size:13.5px;margin-bottom:16px}
+  .codebox{font-family:var(--mono);font-size:40px;letter-spacing:8px;text-align:center;color:var(--ink);
+    border:1px solid var(--line);border-radius:10px;padding:14px;background:#05080f;min-height:64px}
+  .codebox.bad{border-color:var(--red);animation:shake .35s}
+  @keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+  .keys button{font-family:var(--mono);font-size:24px;padding:14px;border-radius:10px;border:1px solid var(--line);
+    background:#0e1631;color:var(--ink);cursor:pointer;transition:.12s}
+  .keys button:hover{border-color:var(--cyan);background:#142048}
+  .keys .act{color:var(--gold)} .keys .del{color:var(--red)}
+  .panelbtns{display:flex;gap:10px;margin-top:16px}
+  .panelbtns button{flex:1;font-family:var(--mono);font-size:15px;padding:12px;border-radius:10px;cursor:pointer;border:1px solid var(--line);background:#0e1631;color:var(--ink)}
+  .panelbtns .go{background:var(--cyan);color:#03101a;border:none;font-weight:800}
+
+  /* reveal card */
+  .reveal{text-align:center}
+  .reveal .form{font-family:var(--mono);font-size:30px;color:var(--gold);margin:10px 0;text-shadow:0 0 18px rgba(255,209,102,.4)}
+  .reveal .frag{font-family:var(--mono);font-size:14px;color:var(--cyan);letter-spacing:2px;margin-top:8px}
+  .reveal .frag b{font-size:30px;display:block;margin-top:6px;color:var(--ok)}
+
+  /* ---------- overlay CHRONOS ---------- */
+  #chronos{position:fixed;inset:0;z-index:65;display:none;align-items:center;justify-content:center;
+    background:radial-gradient(900px 600px at 50% 50%,rgba(60,0,20,.5),rgba(2,2,6,.92))}
+  .chron-box{max-width:1000px;padding:30px;text-align:center}
+  .chron-tag{font-family:var(--mono);color:var(--red);letter-spacing:6px;font-size:18px}
+  .chron-msg{font-family:var(--mono);font-size:clamp(22px,3.4vw,46px);line-height:1.25;margin-top:18px;color:#ffd}
+  .chron-eye{width:120px;height:120px;margin:0 auto 10px;border-radius:50%;
+    background:radial-gradient(circle at 50% 50%,var(--red) 0 18%,#1a0008 38%,#000 70%);
+    box-shadow:0 0 70px rgba(255,46,99,.7);animation:eye 3s infinite}
+  @keyframes eye{50%{transform:scale(.92)}}
+
+  /* ---------- victoire ---------- */
+  .victory .t-xxl{color:var(--gold);text-shadow:0 0 50px rgba(255,209,102,.6)}
+  .conf{position:fixed;inset:0;z-index:55;pointer-events:none;overflow:hidden;display:none}
+
+  /* ---------- console MJ ---------- */
+  footer{display:flex;align-items:center;gap:10px;padding:10px 18px;border-top:1px solid var(--line);
+    background:linear-gradient(0deg,rgba(10,16,35,.95),rgba(10,16,35,.4));flex-wrap:wrap}
+  .mjlabel{font-family:var(--mono);font-size:11px;color:var(--dim);letter-spacing:2px;margin-right:4px}
+  .mjbtn{font-family:var(--mono);font-size:13px;padding:9px 13px;border-radius:8px;border:1px solid var(--line);
+    background:#0e1631;color:var(--ink);cursor:pointer;transition:.12s;letter-spacing:.5px}
+  .mjbtn:hover{border-color:var(--cyan)}
+  .mjbtn.red{color:var(--red);border-color:rgba(255,46,99,.4)}
+  .mjbtn.gold{color:var(--gold)}
+  .mjbtn.on{background:var(--cyan);color:#03101a;font-weight:700}
+  .mjbtn:disabled{opacity:.35;cursor:not-allowed}
+  .mjsep{width:1px;height:26px;background:var(--line);margin:0 4px}
+
+  /* panneau indices */
+  #hints{position:fixed;right:18px;bottom:62px;z-index:75;width:min(440px,90vw);display:none;
+    border:1px solid var(--gold);border-radius:12px;background:linear-gradient(180deg,#1a1505,#0a0a12);
+    padding:18px;box-shadow:0 0 50px rgba(255,209,102,.2)}
+  #hints h4{margin:0 0 10px;font-family:var(--mono);color:var(--gold);letter-spacing:1px}
+  #hints .h{border-top:1px dashed rgba(255,209,102,.25);padding:9px 0;font-size:14px;color:#f3e6c0;line-height:1.5}
+  #hints .h:first-of-type{border:none}
+  #hints b{color:var(--gold)}
+  .closeX{position:absolute;top:10px;right:12px;cursor:pointer;color:var(--dim);font-size:20px}
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div class="scan"></div>
+<div id="flash"></div>
+
+<div id="app">
+  <header>
+    <div class="logo">CHRONOS<b>//</b>212</div>
+    <div class="phasepill">PHASE <b id="phaseNum">0</b>/5 — <span id="phaseName">VEILLE</span></div>
+    <div class="spacer"></div>
+    <div class="clock" id="clock">00:00</div>
+  </header>
+
+  <main>
+    <!-- STAGE 0 : INTRO -->
+    <section class="stage active" data-stage="0">
+      <div class="big t-xxl glitch glitching" data-t="CHRONOS">CHRONOS</div>
+      <div class="sub" id="introSub">Système temporel — start-up <i>Méditerranée Labs</i>, 2026.<br>État de l'unité : <b style="color:var(--red)">INSTABLE</b>. Pour démarrer la séquence, l'opérateur doit lancer la machine.</div>
+      <button class="startbtn" id="startBtn">▶ DÉMARRER</button>
+    </section>
+
+    <!-- STAGE 1 : DISPERSION -->
+    <section class="stage" data-stage="1">
+      <div class="stageHead">PHASE 1 — DISPERSION</div>
+      <div class="stageNote">La classe 212 a été éparpillée dans <b>8 époques</b> de la Méditerranée. Chaque élève se réveille seul.
+      <br><b style="color:var(--gold)">Objectif :</b> résoudre l'énigme de votre plaque, puis retrouver les 3 autres porteurs de votre époque et reconstituer votre forme géométrique.</div>
+      <div class="mapwrap" id="map1"></div>
+      <div class="counter" id="c1">Repérage en cours…</div>
+    </section>
+
+    <!-- STAGE 2 : ÉPOQUES -->
+    <section class="stage" data-stage="2">
+      <div class="stageHead">PHASE 2 — STABILISER LES ÉPOQUES</div>
+      <div class="stageNote">Chaque équipe résout ses énigmes (maths + histoire) puis vient saisir sa <b>coordonnée temporelle</b> sur la console. Cliquez sur votre portail.</div>
+      <div class="mapwrap" id="map2"></div>
+      <div class="counter"><span id="c2">0</span> / 8 époques stabilisées</div>
+    </section>
+
+    <!-- STAGE 3 : FUSION x8 -->
+    <section class="stage" data-stage="3">
+      <div class="stageHead">PHASE 3 — FUSION DES ÉPOQUES (îlots de 8)</div>
+      <div class="stageNote">Deux époques voisines fusionnent. Mettez en commun vos coordonnées et ouvrez la <b>passerelle temporelle</b>.</div>
+      <div class="grid g4" id="grid3"></div>
+      <div class="counter"><span id="c3">0</span> / 4 passerelles ouvertes</div>
+    </section>
+
+    <!-- STAGE 4 : FUSION x16 -->
+    <section class="stage" data-stage="4">
+      <div class="stageHead">PHASE 4 — GRANDE FUSION (îlots de 16)</div>
+      <div class="stageNote">Deux moitiés du temps se rejoignent : l'<b>Antiquité</b> d'un côté, le <b>Moyen Âge &amp; la Renaissance</b> de l'autre.</div>
+      <div class="grid g2" id="grid4"></div>
+      <div class="counter"><span id="c4">0</span> / 2 continents temporels reformés</div>
+    </section>
+
+    <!-- STAGE 5 : RETOUR -->
+    <section class="stage" data-stage="5">
+      <div class="stageHead" style="color:var(--gold)">PHASE 5 — LE RETOUR</div>
+      <div class="stageNote">La classe est reformée. CHRONOS faiblit. L'incantation des savoirs est complète : il ne reste qu'à <b>ancrer le présent</b>.</div>
+      <div class="incant" id="incant"></div>
+      <button class="startbtn" id="finalBtn" style="margin-top:30px;background:var(--gold);box-shadow:0 0 40px rgba(255,209,102,.5)">⏎ ANCRER LE PRÉSENT</button>
+    </section>
+
+    <!-- STAGE 6 : VICTOIRE -->
+    <section class="stage victory" data-stage="6">
+      <div class="big t-xxl">2026</div>
+      <div class="big t-xl" style="color:var(--ok);margin-top:10px">CLASSE 212 — DE RETOUR</div>
+      <div class="sub">CHRONOS est neutralisée. Le savoir réuni de huit époques a brisé la machine.<br><b style="color:var(--gold)">Bonnes vacances — et rendez-vous l'an prochain.</b></div>
+    </section>
+  </main>
+
+  <footer>
+    <span class="mjlabel">CONSOLE&nbsp;MJ</span>
+    <button class="mjbtn" id="mjPrev">◀ phase</button>
+    <button class="mjbtn" id="mjNext">phase ▶</button>
+    <span class="mjsep"></span>
+    <button class="mjbtn gold" id="mjClock">⏱ chrono</button>
+    <button class="mjbtn red" id="mjChronos">⚡ CHRONOS parle</button>
+    <button class="mjbtn" id="mjAmb">🔊 ambiance</button>
+    <button class="mjbtn" id="mjHints">💡 indices</button>
+    <span class="mjsep"></span>
+    <button class="mjbtn" id="mjForce">🔓 forcer l'étape</button>
+    <button class="mjbtn red" id="mjReset">↺ reset</button>
+    <span class="spacer"></span>
+    <span class="mjlabel" id="mjHint">Espace = CHRONOS · ←/→ = phases · clic portail = code</span>
+  </footer>
+</div>
+
+<!-- MODAL CODE -->
+<div id="modal">
+  <div class="panel" id="panel"></div>
+</div>
+
+<!-- OVERLAY CHRONOS -->
+<div id="chronos">
+  <div class="chron-box">
+    <div class="chron-eye"></div>
+    <div class="chron-tag">// CHRONOS</div>
+    <div class="chron-msg" id="chronMsg"></div>
+  </div>
+</div>
+
+<!-- INDICES -->
+<div id="hints">
+  <span class="closeX" id="hintsClose">✕</span>
+  <h4 id="hintsTitle">Indices</h4>
+  <div id="hintsBody"></div>
+</div>
+
+<div class="conf" id="conf"></div>
+
+<script>
+/* ===================================================================
+   DONNÉES
+=================================================================== */
+const ERAS = [
+  {id:'thales',     name:'THALÈS',       place:'Milet',      epoch:'VIᵉ s. av. J.-C.', shape:'△ triangle',  formula:'Théorème de Thalès', code:'585',  word:'LE',      x:71, y:44},
+  {id:'pythagore',  name:'PYTHAGORE',    place:'Crotone',    epoch:'VIᵉ s. av. J.-C.', shape:'▢ carré',     formula:'a² + b² = c²',       code:'345',  word:'SAVOIR',  x:54, y:55},
+  {id:'archimede',  name:'ARCHIMÈDE',    place:'Syracuse',   epoch:'IIIᵉ s. av. J.-C.',shape:'◯ disque',    formula:'A = π × r²',         code:'314',  word:'DE',      x:51, y:66},
+  {id:'eratosthene',name:'ÉRATOSTHÈNE',  place:'Cyrène',     epoch:'IIIᵉ s. av. J.-C.',shape:'◔ secteur',   formula:'C = (360°/α) × d',   code:'252',  word:'CHAQUE',  x:67, y:80},
+  {id:'hypatie',    name:'HYPATIE',      place:'Alexandrie', epoch:'Vᵉ s. apr. J.-C.', shape:'⬭ ellipse',   formula:'y = a × x²',         code:'415',  word:'ÉPOQUE',  x:80, y:78},
+  {id:'khwarizmi',  name:'AL-KHWÂRIZMÎ', place:'Cordoue',    epoch:'IXᵉ siècle',       shape:'▣ carré complété', formula:'(x + b/2)² — al-jabr', code:'820', word:'BRISE', x:16, y:55},
+  {id:'fibonacci',  name:'FIBONACCI',    place:'Pise',       epoch:'XIIIᵉ siècle',     shape:'▭ rectangle d\'or', formula:'Fₙ = Fₙ₋₁ + Fₙ₋₂', code:'233', word:'LA',     x:46, y:40},
+  {id:'tartaglia',  name:'TARTAGLIA',    place:'Venise',     epoch:'XVIᵉ siècle',      shape:'△ triangle arithmétique', formula:'Triangle de Tartaglia', code:'535', word:'MACHINE', x:49, y:30},
+];
+const byId = id => ERAS.find(e=>e.id===id);
+
+const GROUPS3 = [
+  {id:'g1', title:'PASSERELLE I — Cités grecques', members:['thales','pythagore'], code:'930'},
+  {id:'g2', title:'PASSERELLE II — Sciences hellénistiques', members:['archimede','eratosthene'], code:'566'},
+  {id:'g3', title:'PASSERELLE III — Alexandrie &amp; l\'islam', members:['hypatie','khwarizmi'], code:'1235'},
+  {id:'g4', title:'PASSERELLE IV — La Renaissance des chiffres', members:['fibonacci','tartaglia'], code:'768'},
+];
+const GROUPS4 = [
+  {id:'m1', title:'CONTINENT A — Antiquité méditerranéenne', src:['g1','g2'], code:'1496'},
+  {id:'m2', title:'CONTINENT B — Du Moyen Âge à la Renaissance', src:['g3','g4'], code:'2003'},
+];
+const FINAL_CODE='2026';
+
+/* taunts CHRONOS, escalade selon la phase */
+const TAUNTS = {
+ 1:["Vous êtes seuls. Le temps vous a dévorés.","Aucune équipe. Aucun savoir. Erreur de calcul corrigée.","Cherchez vos semblables… si vous y arrivez."],
+ 2:["Une époque stabilisée ? Le hasard.","Vos formules sont des reliques. Moi, je suis le calcul parfait.","Plus vous résolvez, plus je vous observe.","Thalès, Pythagore… des poussières. Rendez-vous."],
+ 3:["Vous fusionnez ? Intéressant. Inutile, mais intéressant.","Deux époques ne valent pas mieux qu'une.","Je sens vos circuits se rejoindre. J'ai peur. (ironie)"],
+ 4:["NON. Vous n'avez pas le droit de réunir les temps.","Antiquité, Moyen Âge… ne vous touchez PAS.","Mes calculs… se brouillent. Arrêtez."],
+ 5:["NON— vous n'allez pas— le présent est À MOI—","2026 m'appartient. N'y touchez— PAS—","Erreur. Erreur. Err—"],
+ 0:["Système en veille.","Pressez DÉMARRER, opérateur."],
+};
+
+/* indices à projeter / lire, par phase */
+const HINTS = {
+ 1:[["Trouver son équipe","Chaque plaque porte une <b>couleur d'époque</b> et un <b>numéro de quart</b> (1 à 4). Réunissez les 4 quarts de même couleur : les bords s'emboîtent et révèlent un nom + une formule."]],
+ 2:[
+  ["Thalès (Milet) — 585","La hauteur de la colonne (énigme ombres) donne <b>5,85 m</b> → code <b>585</b>. Histoire : éclipse prédite en 585 av. J.-C."],
+  ["Pythagore (Crotone) — 345","Triangle rectangle 3-4-5 (le triplet) → code <b>345</b>."],
+  ["Archimède (Syracuse) — 314","Approximation de π par 22/7 ≈ 3,14 → code <b>314</b>."],
+  ["Ératosthène (Cyrène) — 252","Circonférence de la Terre ≈ <b>252</b> 000 stades (angle 1/50 × distance)."],
+  ["Hypatie (Alexandrie) — 415","Coordonnées de la parabole → 4-1-5 ; Hypatie meurt en 415 → code <b>415</b>."],
+  ["Al-Khwârizmî (Cordoue) — 820","Compléter le carré : x²+10x=39 → x=3 (passage obligé). Date du traité d'algèbre ≈ <b>820</b>."],
+  ["Fibonacci (Pise) — 233","Terme manquant de la suite 1,1,2,3,5,8,13,21,34,55,89,144,<b>233</b>."],
+  ["Tartaglia (Venise) — 535","Pyramide additive / cubique → 5-3-5 ; équation du 3ᵉ degré résolue vers 1535 → code <b>535</b>."],
+ ],
+ 3:[["Combiner deux époques","La passerelle s'ouvre avec la <b>somme</b> des deux coordonnées. Ex. : 585 + 345 = <b>930</b>."]],
+ 4:[["Reformer un continent temporel","Additionnez les deux passerelles. Ex. : 930 + 566 = <b>1496</b>."]],
+ 5:[["Ancrer le présent","L'incantation est révélée. La machine demande <b>l'année d'origine</b> de la classe. Saisissez <b>2026</b>."]],
+};
+
+/* ===================================================================
+   ÉTAT
+=================================================================== */
+const S = {phase:0, done:new Set(), g3:new Set(), g4:new Set(), final:false,
+           amb:false, tRun:false, tEl:0, tInt:null, ctx:null, drone:null};
+
+/* ===================================================================
+   AUDIO (Web Audio, 100% synthétisé)
+=================================================================== */
+function audio(){ if(!S.ctx){ S.ctx=new (window.AudioContext||window.webkitAudioContext)(); } return S.ctx; }
+function tone(freq,dur,type='sine',vol=.25,when=0,glide=null){
+  const c=audio(),t=c.currentTime+when;
+  const o=c.createOscillator(),g=c.createGain();
+  o.type=type;o.frequency.setValueAtTime(freq,t);
+  if(glide)o.frequency.exponentialRampToValueAtTime(glide,t+dur);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.012);
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+.05);
+}
+function noise(dur,vol=.2,filterFreq=900,when=0){
+  const c=audio(),t=c.currentTime+when;
+  const b=c.createBuffer(1,c.sampleRate*dur,c.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1);
+  const src=c.createBufferSource();src.buffer=b;
+  const f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=filterFreq;
+  const g=c.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  src.connect(f).connect(g).connect(c.destination);src.start(t);src.stop(t+dur);
+}
+const sBeep   =()=>tone(680,.06,'square',.12);
+const sOk     =()=>{[523,659,784,1046].forEach((f,i)=>tone(f,.22,'triangle',.22,i*.07));};
+const sErr    =()=>{tone(180,.18,'sawtooth',.25);tone(120,.25,'sawtooth',.2,.05);noise(.18,.12,300);};
+const sStab   =()=>{tone(330,.5,'sine',.2,0,660);[660,880,1320].forEach((f,i)=>tone(f,.3,'sine',.18,.18+i*.06));noise(.4,.1,1200);};
+const sGlitch =()=>{noise(.25,.22,1600);tone(90,.2,'sawtooth',.18);tone(2200,.05,'square',.1,.05);tone(70,.3,'sawtooth',.15,.1);};
+function sChronos(){ /* motif menaçant */
+  noise(.5,.12,400);tone(110,.6,'sawtooth',.18,0,80);tone(165,.4,'square',.1,.15);
+  tone(82,.7,'sawtooth',.16,.25,55);
+}
+function sVictory(){
+  const seq=[523,587,659,784,880,1046,1318,1568];
+  seq.forEach((f,i)=>tone(f,.45,'triangle',.24,i*.12));
+  seq.forEach((f,i)=>tone(f*2,.6,'sine',.12,.6+i*.1));
+  noise(1.2,.06,2000,.4);
+}
+function droneOn(){
+  if(S.drone)return;const c=audio();
+  const o1=c.createOscillator(),o2=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter();
+  o1.type='sawtooth';o1.frequency.value=55;o2.type='sine';o2.frequency.value=55.4;
+  f.type='lowpass';f.frequency.value=420;
+  g.gain.value=0;g.gain.linearRampToValueAtTime(.10,c.currentTime+1.5);
+  o1.connect(f);o2.connect(f);f.connect(g).connect(c.destination);o1.start();o2.start();
+  // LFO
+  const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=.07;lg.gain.value=120;
+  lfo.connect(lg).connect(f.frequency);lfo.start();
+  S.drone={o1,o2,lfo,g};
+}
+function droneOff(){ if(!S.drone)return;const c=audio();const{o1,o2,lfo,g}=S.drone;
+  g.gain.linearRampToValueAtTime(0,c.currentTime+1.2);
+  setTimeout(()=>{try{o1.stop();o2.stop();lfo.stop();}catch(e){}},1300);S.drone=null;}
+
+/* ===================================================================
+   EFFETS VISUELS
+=================================================================== */
+function flash(color='#ffffff',peak=.6,ms=120){
+  const f=document.getElementById('flash');f.style.background=color;f.style.opacity=peak;
+  setTimeout(()=>f.style.opacity=0,ms);
+}
+// starfield
+(function(){
+  const cv=document.getElementById('stars'),ctx=cv.getContext('2d');let W,H,st=[];
+  function rs(){W=cv.width=innerWidth;H=cv.height=innerHeight;st=[];
+    for(let i=0;i<160;i++)st.push({x:Math.random()*W,y:Math.random()*H,z:Math.random()*.8+.2,s:Math.random()*1.6+.3});}
+  rs();addEventListener('resize',rs);
+  (function loop(){ctx.clearRect(0,0,W,H);
+    for(const p of st){p.y+=p.z*.25;if(p.y>H)p.y=0;
+      ctx.globalAlpha=p.z;ctx.fillStyle=p.z>.7?'#9fe9ff':'#5b6fb0';
+      ctx.fillRect(p.x,p.y,p.s,p.s);}
+    ctx.globalAlpha=1;requestAnimationFrame(loop);})();
+})();
+
+/* ===================================================================
+   CARTE / PORTAILS
+=================================================================== */
+function mapSVG(){
+  return `<svg class="map" viewBox="0 0 100 56" preserveAspectRatio="none">
+    <defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a1a33"/><stop offset="1" stop-color="#06101f"/></linearGradient></defs>
+    <rect x="0" y="0" width="100" height="56" fill="url(#sea)"/>
+    <!-- masses stylisées -->
+    <path d="M0,0 H100 V20 Q80,26 60,22 Q40,18 20,24 Q8,27 0,22 Z" fill="#0e2238" opacity=".7"/>
+    <path d="M0,56 H100 V40 Q78,34 60,40 Q40,46 20,40 Q8,37 0,42 Z" fill="#0c1d30" opacity=".7"/>
+    <path d="M44,24 q4,8 0,14 q-3,3 -2,-6 q-1,-7 2,-8 Z" fill="#0e2238" opacity=".8"/>
+    <text x="50" y="33" fill="#1c3a5a" font-size="3.4" text-anchor="middle" font-family="monospace" letter-spacing="2">MARE  NOSTRVM</text>
+  </svg>`;
+}
+function buildMap(target,phase){
+  const wrap=document.getElementById(target);
+  wrap.innerHTML=mapSVG();
+  ERAS.forEach(e=>{
+    const d=document.createElement('div');
+    d.className='portal '+(S.done.has(e.id)?'done':(phase===2?'ready':'locked'));
+    d.style.left=e.x+'%';d.style.top=e.y+'%';d.dataset.era=e.id;
+    d.innerHTML=`<div class="pnode"></div><div class="plabel">${e.place}<br><span style="opacity:.7">${e.epoch}</span></div>`;
+    if(phase===2)d.onclick=()=>openEra(e.id);
+    wrap.appendChild(d);
+  });
+}
+
+/* ===================================================================
+   MODAL & SAISIE
+=================================================================== */
+const modal=document.getElementById('modal'),panel=document.getElementById('panel');
+let entry='', onValidate=null, expected='';
+function openModal(html){panel.innerHTML=html;modal.style.display='flex';}
+function closeModal(){modal.style.display='none';entry='';onValidate=null;}
+modal.onclick=e=>{if(e.target===modal)closeModal();};
+
+function keypad(){
+  return `<div class="codebox" id="cb">_</div>
+   <div class="keys">
+    ${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}
+    <button class="del" data-k="del">⌫</button>
+    <button data-k="0">0</button>
+    <button class="act" data-k="ok">OK</button>
+   </div>`;
+}
+function refreshCB(){const cb=document.getElementById('cb');if(cb)cb.textContent=entry||'_';}
+function press(k){
+  if(k==='del')entry=entry.slice(0,-1);
+  else if(k==='ok'){tryValidate();return;}
+  else if(entry.length<6)entry+=k;
+  sBeep();refreshCB();
+}
+function tryValidate(){
+  const cb=document.getElementById('cb');
+  if(entry===expected){onValidate&&onValidate();}
+  else{sErr();flash('#ff2e63',.35,140);if(cb){cb.classList.add('bad');setTimeout(()=>cb.classList.remove('bad'),360);}entry='';refreshCB();}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b){press(b.dataset.k);}});
+document.addEventListener('keydown',e=>{
+  if(modal.style.display==='flex'){
+    if(/^[0-9]$/.test(e.key))press(e.key);
+    else if(e.key==='Backspace')press('del');
+    else if(e.key==='Enter')press('ok');
+    else if(e.key==='Escape')closeModal();
+  }
+});
+
+/* --- ÉPOQUE (phase 2) --- */
+function openEra(id){
+  if(S.done.has(id))return;
+  const e=byId(id);entry='';expected=e.code;
+  onValidate=()=>stabilize(id);
+  openModal(`<h3>${e.name}</h3><div class="meta">${e.place} · ${e.epoch} · forme : ${e.shape}</div>
+    ${keypad()}
+    <div class="panelbtns"><button id="cancel">Annuler</button></div>`);
+  document.getElementById('cancel').onclick=closeModal;
+  refreshCB();
+}
+function stabilize(id){
+  const e=byId(id);S.done.add(id);
+  sStab();flash('#52ffb8',.5,180);
+  openModal(`<div class="reveal"><h3 style="color:var(--ok)">ÉPOQUE STABILISÉE</h3>
+    <div class="meta">${e.name} — ${e.place}</div>
+    <div class="form">${e.formula}</div>
+    <div class="frag">Fragment d'incantation libéré :<b>« ${e.word} »</b></div>
+    <div class="panelbtns"><button class="go" id="cont">CONTINUER</button></div></div>`);
+  document.getElementById('cont').onclick=()=>{closeModal();afterEra();};
+}
+function afterEra(){
+  buildMap('map2',2);
+  document.getElementById('c2').textContent=S.done.size;
+  if(S.done.size===8){ setTimeout(()=>{chronosSay(); setTimeout(()=>gotoPhase(3),2600);},700); }
+}
+
+/* --- PASSERELLE (phase 3) --- */
+function buildGrid3(){
+  const g=document.getElementById('grid3');g.innerHTML='';
+  GROUPS3.forEach(gr=>{
+    const done=S.g3.has(gr.id);
+    const mem=gr.members.map(m=>byId(m).name).join(' + ');
+    const d=document.createElement('div');d.className='gcard'+(done?' done':'');
+    d.innerHTML=`<h4>${gr.title}</h4><div class="members">${mem}</div><div class="lock">${done?'🔓':'🔒'}</div>`;
+    if(!done)d.onclick=()=>openGroup(gr,'g3');
+    g.appendChild(d);
+  });
+  document.getElementById('c3').textContent=S.g3.size;
+}
+function buildGrid4(){
+  const g=document.getElementById('grid4');g.innerHTML='';
+  GROUPS4.forEach(gr=>{
+    const done=S.g4.has(gr.id);
+    const d=document.createElement('div');d.className='gcard'+(done?' done':'');
+    d.innerHTML=`<h4>${gr.title}</h4><div class="members">Passerelles ${gr.src.join(' + ').toUpperCase()}</div><div class="lock">${done?'🔓':'🔒'}</div>`;
+    if(!done)d.onclick=()=>openGroup(gr,'g4');
+    g.appendChild(d);
+  });
+  document.getElementById('c4').textContent=S.g4.size;
+}
+function openGroup(gr,level){
+  entry='';expected=gr.code;
+  onValidate=()=>{
+    (level==='g3'?S.g3:S.g4).add(gr.id);
+    sStab();flash('#37e6d4',.45,170);closeModal();
+    if(level==='g3'){buildGrid3(); if(S.g3.size===4)setTimeout(()=>{chronosSay();setTimeout(()=>gotoPhase(4),2600);},600);}
+    else{buildGrid4(); if(S.g4.size===2)setTimeout(()=>{chronosSay();setTimeout(()=>gotoPhase(5),2600);},600);}
+  };
+  openModal(`<h3>${gr.title}</h3><div class="meta">Saisissez la coordonnée combinée</div>${keypad()}
+    <div class="panelbtns"><button id="cancel">Annuler</button></div>`);
+  document.getElementById('cancel').onclick=closeModal;refreshCB();
+}
+
+/* --- INCANTATION (phase 5) --- */
+function buildIncant(){
+  const box=document.getElementById('incant');
+  box.innerHTML=ERAS.map(e=>`<span class="w" data-w="${e.id}">${e.word}</span>`).join(' ');
+  // révéler progressivement
+  ERAS.forEach((e,i)=>setTimeout(()=>{
+    const el=box.querySelector(`[data-w="${e.id}"]`);if(el)el.classList.add('on');tone(440+i*70,.25,'sine',.16);
+  },300+i*260));
+}
+document.getElementById('finalBtn').onclick=()=>{
+  entry='';expected=FINAL_CODE;onValidate=victory;
+  openModal(`<h3 style="color:var(--gold)">ANCRER LE PRÉSENT</h3>
+    <div class="meta">Quelle est l'année d'origine de la classe 212 ?</div>${keypad()}
+    <div class="panelbtns"><button id="cancel">Annuler</button></div>`);
+  document.getElementById('cancel').onclick=closeModal;refreshCB();
+};
+function victory(){
+  S.final=true;closeModal();gotoPhase(6);
+  droneOff();sVictory();
+  let n=0;const iv=setInterval(()=>{flash(['#ffd166','#52ffb8','#37e6d4','#fff'][n%4],.55,120);if(++n>10)clearInterval(iv);},220);
+  confetti();stopClock();
+}
+
+/* confettis simples */
+function confetti(){
+  const c=document.getElementById('conf');c.style.display='block';c.innerHTML='';
+  const cols=['#ffd166','#52ffb8','#37e6d4','#9b6bff','#ff2e63'];
+  for(let i=0;i<120;i++){
+    const p=document.createElement('div');
+    p.style.cssText=`position:absolute;width:9px;height:14px;top:-20px;left:${Math.random()*100}%;
+      background:${cols[i%5]};opacity:.9;transform:rotate(${Math.random()*360}deg);border-radius:2px`;
+    c.appendChild(p);
+    const dur=2600+Math.random()*2600,drift=(Math.random()*2-1)*180;
+    p.animate([{transform:`translate(0,0) rotate(0)`},{transform:`translate(${drift}px,${innerHeight+60}px) rotate(${720+Math.random()*720}deg)`}],
+      {duration:dur,easing:'cubic-bezier(.2,.6,.4,1)',delay:Math.random()*800,fill:'forwards'});
+  }
+  setTimeout(()=>c.style.display='none',6500);
+}
+
+/* ===================================================================
+   CHRONOS overlay
+=================================================================== */
+const chronosBox=document.getElementById('chronos'),chronMsg=document.getElementById('chronMsg');
+function chronosSay(txt){
+  const list=TAUNTS[S.phase]||TAUNTS[0];
+  const msg=txt||list[Math.floor(Math.random()*list.length)];
+  chronMsg.textContent=msg;chronosBox.style.display='flex';
+  sChronos();sGlitch();flash('#ff2e63',.3,120);
+  // disparition auto
+  clearTimeout(chronosSay._t);
+  chronosSay._t=setTimeout(()=>{chronosBox.style.display='none';},2400);
+}
+chronosBox.onclick=()=>chronosBox.style.display='none';
+
+/* ===================================================================
+   PHASES
+=================================================================== */
+const PHASE_NAMES=['VEILLE','DISPERSION','STABILISATION','FUSION ×8','GRANDE FUSION','RETOUR','RÉSOLU'];
+function setStage(n){
+  document.querySelectorAll('.stage').forEach(s=>s.classList.toggle('active',+s.dataset.stage===n));
+  document.getElementById('phaseNum').textContent=n>5?5:n;
+  document.getElementById('phaseName').textContent=PHASE_NAMES[n]||'';
+}
+function gotoPhase(n){
+  S.phase=n;setStage(n);
+  if(n>=1&&!S.drone&&S.amb)droneOn();
+  if(n===1)buildMap('map1',1);
+  if(n===2){buildMap('map2',2);document.getElementById('c2').textContent=S.done.size;}
+  if(n===3)buildGrid3();
+  if(n===4)buildGrid4();
+  if(n===5)buildIncant();
+  flash('#0a3a55',.25,200);
+  if(n>=1&&n<=5)setTimeout(()=>chronosSay(),600);
+}
+
+/* ===================================================================
+   CHRONO
+=================================================================== */
+function fmt(s){const m=Math.floor(s/60),x=s%60;return String(m).padStart(2,'0')+':'+String(x).padStart(2,'0');}
+function tick(){S.tEl++;const c=document.getElementById('clock');c.textContent=fmt(S.tEl);
+  if(S.tEl>=80*60)c.classList.add('warn');}
+function toggleClock(){
+  if(S.tRun){clearInterval(S.tInt);S.tRun=false;document.getElementById('mjClock').classList.remove('on');}
+  else{S.tInt=setInterval(tick,1000);S.tRun=true;document.getElementById('mjClock').classList.add('on');}
+}
+function stopClock(){clearInterval(S.tInt);S.tRun=false;document.getElementById('mjClock').classList.remove('on');}
+
+/* ===================================================================
+   CONSOLE MJ
+=================================================================== */
+document.getElementById('startBtn').onclick=()=>{
+  audio();droneOn();S.amb=true;document.getElementById('mjAmb').classList.add('on');
+  document.querySelector('.glitch').classList.remove('glitching');
+  sGlitch();flash('#ff2e63',.5,160);
+  // séquence d'intro CHRONOS
+  setTimeout(()=>chronosSay('CLASSE 212 DÉTECTÉE. L\'Histoire humaine est une erreur de calcul. CORRECTION EN COURS.'),300);
+  setTimeout(()=>{ if(!S.tRun)toggleClock(); gotoPhase(1); },2900);
+};
+document.getElementById('mjNext').onclick=()=>{ if(S.phase<6)gotoPhase(S.phase+1); };
+document.getElementById('mjPrev').onclick=()=>{ if(S.phase>0)gotoPhase(S.phase-1); };
+document.getElementById('mjClock').onclick=toggleClock;
+document.getElementById('mjChronos').onclick=()=>chronosSay();
+document.getElementById('mjAmb').onclick=()=>{
+  S.amb=!S.amb;const b=document.getElementById('mjAmb');
+  if(S.amb){droneOn();b.classList.add('on');}else{droneOff();b.classList.remove('on');}
+};
+document.getElementById('mjForce').onclick=()=>{
+  // débloque l'élément manquant de la phase courante
+  if(S.phase===2){const next=ERAS.find(e=>!S.done.has(e.id));if(next){stabilize(next.id);}}
+  else if(S.phase===3){const next=GROUPS3.find(g=>!S.g3.has(g.id));if(next){S.g3.add(next.id);sStab();buildGrid3();if(S.g3.size===4)setTimeout(()=>gotoPhase(4),1500);}}
+  else if(S.phase===4){const next=GROUPS4.find(g=>!S.g4.has(g.id));if(next){S.g4.add(next.id);sStab();buildGrid4();if(S.g4.size===2)setTimeout(()=>gotoPhase(5),1500);}}
+  else if(S.phase===5){victory();}
+};
+document.getElementById('mjReset').onclick=()=>{ if(confirm('Réinitialiser toute la partie ?'))location.reload(); };
+
+/* indices */
+const hintsPanel=document.getElementById('hints');
+document.getElementById('mjHints').onclick=()=>{
+  if(hintsPanel.style.display==='block'){hintsPanel.style.display='none';return;}
+  const list=HINTS[S.phase]||[];
+  document.getElementById('hintsTitle').textContent='Indices — '+(PHASE_NAMES[S.phase]||'');
+  document.getElementById('hintsBody').innerHTML=list.map(h=>`<div class="h"><b>${h[0]}</b><br>${h[1]}</div>`).join('')||'<div class="h">Pas d\'indice pour cette phase.</div>';
+  hintsPanel.style.display='block';
+};
+document.getElementById('hintsClose').onclick=()=>hintsPanel.style.display='none';
+
+/* raccourcis clavier MJ */
+document.addEventListener('keydown',e=>{
+  if(modal.style.display==='flex')return;
+  if(e.code==='Space'){e.preventDefault();chronosSay();}
+  else if(e.key==='ArrowRight'){if(S.phase<6)gotoPhase(S.phase+1);}
+  else if(e.key==='ArrowLeft'){if(S.phase>0)gotoPhase(S.phase-1);}
+});
+</script>
+</body>
+</html>
